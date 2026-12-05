@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "foxclient",
+  "version": "${version}",
+  "name": "FoxClient",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["com.fox.FoxClient"]
+  },
+  "mixins": ["foxclient.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.16.9",
+    "minecraft": "1.21.4",
+    "java": ">=21",
+    "fabric-api": "*",
+    "fabric-language-kotlin": "*"
+  }
+}
