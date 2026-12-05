@@ -2,6 +2,6 @@
   "required": true,
   "package": "com.fox.mixin",
   "compatibilityLevel": "JAVA_21",
-  "client": ["PlayerMixin"],
-  "injectors": {"defaultRequire": 1}
+  "client": [],
+  "injectors": { "defaultRequire": 1 }
 }
