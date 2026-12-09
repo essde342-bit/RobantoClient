@@ -72,19 +72,27 @@ public final class AutoBrewer {
             return;
         }
 
-        BrewStep step = findNextStep(handler);
-        if (step == null) {
-            if (hasPotionBottle(handler)) {
-                ItemStack leftover = handler.getSlot(INGREDIENT_SLOT).getStack();
-                if (!leftover.isEmpty()) {
-                    quickMove(client, handler, INGREDIENT_SLOT);
-                    publish(client, "Возвращаю остаток ингредиента в инвентарь.");
-                    return;
-                }
-                publish(client, "Готово: зелье невидимости 8:00.");
-            } else {
-                publish(client, "Поставь бутылочку с водой в один из слотов зельеварки.");
+        BrewPlan plan = inspectBottles(handler);
+        if (!plan.hasBottle()) {
+            publish(client, "Поставь обычную бутылочку с водой в один из слотов зельеварки.");
+            return;
+        }
+
+        if (plan.step() == null) {
+            if (plan.hasUnsupportedPotion()) {
+                publish(client, "Поддерживаются только вода, неловкое зелье, ночное зрение и невидимость.");
+                return;
             }
+
+            ItemStack leftover = handler.getSlot(INGREDIENT_SLOT).getStack();
+            if (!leftover.isEmpty()) {
+                quickMove(client, handler, INGREDIENT_SLOT);
+                actionCooldown = ACTION_DELAY_TICKS;
+                publish(client, "Возвращаю остаток ингредиента в инвентарь.");
+                return;
+            }
+
+            publish(client, "Готово: зелье невидимости 8:00.");
             return;
         }
 
@@ -110,7 +118,7 @@ public final class AutoBrewer {
 
         ItemStack currentIngredient = handler.getSlot(INGREDIENT_SLOT).getStack();
         if (!currentIngredient.isEmpty()) {
-            if (currentIngredient.isOf(step.ingredient())) {
+            if (currentIngredient.isOf(plan.step().ingredient())) {
                 publish(client, "Ожидаю завершения варки...");
                 return;
             }
@@ -121,18 +129,20 @@ public final class AutoBrewer {
             return;
         }
 
-        int ingredientInventorySlot = findInventorySlot(handler, step.ingredient());
+        int ingredientInventorySlot = findInventorySlot(handler, plan.step().ingredient());
         if (ingredientInventorySlot < 0) {
-            publish(client, "Не хватает ингредиента: " + step.ingredient().getName().getString() + ".");
+            publish(client, "Не хватает ингредиента: " + plan.step().ingredient().getName().getString() + ".");
             return;
         }
 
         quickMove(client, handler, ingredientInventorySlot);
         actionCooldown = ACTION_DELAY_TICKS;
-        publish(client, "Добавляю ингредиент: " + step.ingredient().getName().getString() + ".");
+        publish(client, "Добавляю ингредиент: " + plan.step().ingredient().getName().getString() + ".");
     }
 
-    private static BrewStep findNextStep(BrewingStandScreenHandler handler) {
+    private static BrewPlan inspectBottles(BrewingStandScreenHandler handler) {
+        boolean hasBottle = false;
+        boolean hasUnsupportedPotion = false;
         BrewStep selected = null;
 
         for (int slot = FIRST_BOTTLE_SLOT; slot <= LAST_BOTTLE_SLOT; slot++) {
@@ -141,18 +151,29 @@ public final class AutoBrewer {
                 continue;
             }
 
+            hasBottle = true;
             PotionContentsComponent contents = bottle.get(DataComponentTypes.POTION_CONTENTS);
             if (contents == null) {
+                hasUnsupportedPotion = true;
+                continue;
+            }
+
+            if (contents.matches(Potions.LONG_INVISIBILITY)) {
                 continue;
             }
 
             BrewStep candidate = getStep(contents);
-            if (candidate != null && (selected == null || candidate.order() < selected.order())) {
+            if (candidate == null) {
+                hasUnsupportedPotion = true;
+                continue;
+            }
+
+            if (selected == null || candidate.order() < selected.order()) {
                 selected = candidate;
             }
         }
 
-        return selected;
+        return new BrewPlan(hasBottle, hasUnsupportedPotion, selected);
     }
 
     private static BrewStep getStep(PotionContentsComponent contents) {
@@ -168,19 +189,7 @@ public final class AutoBrewer {
         if (contents.matches(Potions.INVISIBILITY)) {
             return new BrewStep(3, Items.REDSTONE);
         }
-
-        // LONG_INVISIBILITY is the requested final 8-minute potion.
         return null;
-    }
-
-    private static boolean hasPotionBottle(BrewingStandScreenHandler handler) {
-        for (int slot = FIRST_BOTTLE_SLOT; slot <= LAST_BOTTLE_SLOT; slot++) {
-            ItemStack stack = handler.getSlot(slot).getStack();
-            if (!stack.isEmpty() && stack.isOf(Items.POTION)) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private static int findInventorySlot(BrewingStandScreenHandler handler, Item item) {
@@ -214,5 +223,8 @@ public final class AutoBrewer {
     }
 
     private record BrewStep(int order, Item ingredient) {
+    }
+
+    private record BrewPlan(boolean hasBottle, boolean hasUnsupportedPotion, BrewStep step) {
     }
 }
